@@ -12,6 +12,7 @@ tasks:
       - python3 tools/test_release_deploy.py
       - python3 tools/test_guidelines_pins.py
       - python3 tools/test_action_pins_review.py
+      - python3 tools/test_verification_gate.py
   verify:
     desc: Run all static-site verification
     cmds:
