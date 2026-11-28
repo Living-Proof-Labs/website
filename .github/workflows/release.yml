@@ -61,7 +61,7 @@ jobs:
 
           needs = json.loads(os.environ["NEEDS_JSON"])
           event = os.environ["GITHUB_EVENT_NAME"]
-          if event not in {"pull_request", "merge_group", "push", "workflow_dispatch", "schedule"}:
+          if event not in {"pull_request", "merge_group", "push"}:
               sys.exit("Unsupported verification event: " + event)
           allowed = set(json.loads(os.environ["ALLOWED_SKIPS"]).get(event, []))
           problems = []
