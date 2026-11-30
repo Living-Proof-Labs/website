@@ -40,7 +40,7 @@ class ReleaseFirst(unittest.TestCase):
     def test_no_forecast_runs_on_a_main_push(self):
         self.assertEqual(condition(job("version")),
                          "github.event_name == 'pull_request' && github.base_ref == 'main'")
-        self.assertEqual(condition(job("site")), "github.event_name == 'pull_request'")
+        self.assertEqual(condition(job("site")), "github.event_name == 'pull_request' && github.base_ref == 'main'")
 
     def test_verification_gates_the_release_not_a_forecast_build(self):
         release = job("release")
