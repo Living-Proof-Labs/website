@@ -10,6 +10,7 @@ tasks:
       - python3 tools/verify_site.py --self-test
       - python3 tools/test_preview.py
       - python3 tools/test_release_deploy.py
+      - python3 tools/test_release_first.py
       - python3 tools/test_guidelines_pins.py
       - python3 tools/test_action_pins_review.py
       - python3 tools/test_verification_gate.py
