@@ -27,7 +27,7 @@ jobs:
     if: github.event_name == 'push' || github.base_ref == 'main'
     permissions:
       contents: read
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release-candidate.yml@v9.10.6
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release-candidate.yml@v9.10.7
   site:
     needs: version
     permissions:
@@ -89,7 +89,7 @@ jobs:
       needs.site.outputs.artifact-id != '' && needs.site.outputs.digest != ''
     permissions:
       contents: write
-    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.10.6
+    uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.10.7
     with:
       expected-version: ${{ needs.version.outputs.version }}
       expected-commit: ${{ needs.version.outputs.commit }}
