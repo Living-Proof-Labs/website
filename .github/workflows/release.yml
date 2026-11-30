@@ -24,12 +24,16 @@ jobs:
           version: '3.54.0'
       - run: task verify
   version:
-    if: github.event_name == 'push' || github.base_ref == 'main'
+    # No forecast on a main push (releases.md L174-180): the release resolves the version.
+    # Pull requests into main still plan their candidate preview here.
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
     permissions:
       contents: read
     uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release-candidate.yml@v9.12.0
   site:
+    # The pull request candidate preview. A main push builds site-release after the release.
     needs: version
+    if: github.event_name == 'pull_request' && github.base_ref == 'main'
     permissions:
       contents: read
     uses: ./.github/workflows/site-artifact.yml
@@ -50,7 +54,7 @@ jobs:
     permissions: {}
     env:
       NEEDS_JSON: ${{ toJSON(needs) }}
-      ALLOWED_SKIPS: '{"merge_group": ["version", "site"]}'
+      ALLOWED_SKIPS: '{"merge_group": ["version", "site"], "push": ["version", "site"]}'
     steps:
       - name: Require complete successful verification evidence
         run: |
@@ -77,30 +81,39 @@ jobs:
           print("All verification jobs passed: " + ", ".join(sorted(needs)))
           PYTHON
   release:
-    needs: [verify, version, site]
-    if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      needs.version.outputs.version != '' &&
-      needs.version.outputs.version == needs.version.outputs.semver-version &&
-      needs.version.outputs.git-tag == format('v{0}', needs.version.outputs.version) &&
-      needs.version.outputs.commit == github.sha &&
-      needs.version.outputs.run-id == github.run_id &&
-      needs.version.outputs.run-attempt == github.run_attempt &&
-      needs.site.outputs.artifact-id != '' && needs.site.outputs.digest != ''
+    # Release-first (#73): verification gates the release; the stamped site is built after it.
+    needs: [verify]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     permissions:
       contents: write
     uses: Living-Proof-Labs/collaboration-guidelines/.github/workflows/semantic-release.yml@v9.12.0
-    with:
-      expected-version: ${{ needs.version.outputs.version }}
-      expected-commit: ${{ needs.version.outputs.commit }}
-  deploy:
-    needs: [verify, version, site, release]
+  site-release:
+    # The website for the release's version and commit, built only when this push
+    # published tag v<version> at github.sha.
+    needs: release
     if: >-
       github.event_name == 'push' && github.ref == 'refs/heads/main' &&
       needs.release.outputs.published == 'true' &&
-      needs.release.outputs.version == needs.version.outputs.version &&
-      needs.release.outputs.git-tag == needs.version.outputs.git-tag &&
-      needs.release.outputs.commit == needs.version.outputs.commit
+      needs.release.outputs.version != '' &&
+      needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) &&
+      needs.release.outputs.commit == github.sha
+    permissions:
+      contents: read
+    uses: ./.github/workflows/site-artifact.yml
+    with:
+      version: ${{ needs.release.outputs.version }}
+      commit: ${{ needs.release.outputs.commit }}
+      run: ${{ github.run_id }}
+      attempt: ${{ github.run_attempt }}
+  deploy:
+    needs: [release, site-release]
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.release.outputs.published == 'true' &&
+      needs.release.outputs.version != '' &&
+      needs.release.outputs.git-tag == format('v{0}', needs.release.outputs.version) &&
+      needs.release.outputs.commit == github.sha &&
+      needs.site-release.result == 'success'
     permissions:
       contents: read
       pages: write
@@ -110,7 +123,7 @@ jobs:
       release_tag: ${{ needs.release.outputs.git-tag }}
       release_version: ${{ needs.release.outputs.version }}
       commit: ${{ needs.release.outputs.commit }}
-      run: ${{ needs.version.outputs.run-id }}
-      attempt: ${{ needs.version.outputs.run-attempt }}
-      artifact_id: ${{ needs.site.outputs.artifact-id }}
-      digest: ${{ needs.site.outputs.digest }}
+      run: ${{ github.run_id }}
+      attempt: ${{ github.run_attempt }}
+      artifact_id: ${{ needs.site-release.outputs.artifact-id }}
+      digest: ${{ needs.site-release.outputs.digest }}

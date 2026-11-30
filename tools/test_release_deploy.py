@@ -42,13 +42,12 @@ class WebsiteReleaseDeploy(unittest.TestCase):
         deploy, release, build = map(workflow, ("deploy", "release", "site-artifact"))
         self.assertNotRegex(deploy, re.compile(r"^  push:", re.MULTILINE))
         self.assertNotIn("workflow_dispatch", release)
-        self.assertIn("needs: [verify, version, site]", release)
-        self.assertIn(
-            "needs.version.outputs.run-attempt == github.run_attempt", release
-        )
+        # Release-first (#73): verify gates the release; the job graph is pinned in
+        # test_release_first.py. No deprecated expected-* inputs.
+        self.assertIn("needs: [verify]", release)
         self.assertIn("needs.release.outputs.published == 'true'", release)
-        self.assertIn("expected-version: ${{ needs.version.outputs.version }}", release)
-        self.assertIn("expected-commit: ${{ needs.version.outputs.commit }}", release)
+        self.assertNotIn("expected-version", release)
+        self.assertNotIn("expected-commit", release)
         self.assertIn("replay-tag: ${{ inputs.release_tag }}", deploy)
         self.assertIn("inputs.artifact_id || needs.site.outputs.artifact-id", deploy)
         self.assertNotIn("contents: write", deploy + build)

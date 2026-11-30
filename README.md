@@ -39,6 +39,12 @@ It publishes only after the static-site checks pass on trusted `main`, and
 creates GitHub Releases and `vX.Y.Z` tags only, with no generated changelog or
 version-bump commit.
 
+Main is release-first: `verify` gates `release`, which tags `main` first, and a
+push runs no version forecast before it. Only when that push published
+`v<version>` at the exact commit does `site-release` build and stamp the site
+from the release's version and commit, and `deploy` publish that artifact.
+Pull requests into `main` keep their candidate preview build.
+
 Semantic-release examines eligible commits since the previous release. Pull
 requests are merged with merge commits, using the pull-request title as the
 merge-commit title, so use [Conventional Commit](https://www.conventionalcommits.org/)
