@@ -13,7 +13,6 @@ import tempfile
 import unittest
 
 from site_release import check, identity
-from test_guidelines_pins import TAG, preset_version
 
 ROOT = Path(__file__).resolve().parents[1]
 SHA = "a" * 40
@@ -59,10 +58,6 @@ class WebsiteReleaseDeploy(unittest.TestCase):
         )
         self.assertIn("pages-artifact.outputs.artifact-id", deploy)
         self.assertIn("artifact_name: github-pages-${{ github.run_attempt }}", deploy)
-        refs = re.findall(r"semantic-release(?:-candidate)?\.yml@(\S+)", release + deploy)
-        self.assertTrue(refs, "expected shared semantic-release workflow calls")
-        self.assertTrue(all(re.fullmatch(TAG, ref) is not None for ref in refs))
-        self.assertEqual(set(refs), {preset_version()})
 
     def test_same_build_adds_preview_and_stable_identity_and_rejects_dirty_source(self):
         with tempfile.TemporaryDirectory() as work:

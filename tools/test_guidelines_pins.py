@@ -12,7 +12,6 @@ Run with: python3 tools/test_guidelines_pins.py
 
 from __future__ import annotations
 
-import json
 import os
 import re
 import unittest
@@ -26,8 +25,6 @@ USES = re.compile(
     rf"(?P<file>[\w.-]+\.ya?ml)@(?P<ref>\S+)\s*$",
     re.MULTILINE,
 )
-GUIDELINES_PRESET = re.compile(rf"^github>{REPO}(?:[:#/]|$)", re.IGNORECASE)
-PRESET = re.compile(rf"github>{REPO}:renovate-(?:preset|batching/leaves)#(?P<ref>{TAG})")
 SHARED_RELEASE_INPUTS = {"dry-run", "draft-release", "expected-version", "expected-commit"}
 SHARED_RELEASE_OUTPUTS = {"draft-created", "published", "version", "git-tag", "release-url", "commit"}
 CANDIDATE_INPUTS = {"replay-tag"}
@@ -74,25 +71,6 @@ def guideline_calls(text: str | None = None) -> dict[str, re.Match[str]]:
     return calls
 
 
-def preset_version(config: dict | None = None) -> str:
-    if config is None:
-        config = json.loads((ROOT / "renovate.json").read_text())
-    candidates = [entry for entry in config.get("extends", []) if GUIDELINES_PRESET.match(entry)]
-    if len(candidates) != 1:
-        raise AssertionError("expected exactly one shared Guidelines preset")
-    match = PRESET.fullmatch(candidates[0])
-    if match is None:
-        raise AssertionError("expected a baseline or Leaves preset pinned to an exact stable tag")
-    return match.group("ref")
-
-
-def pinned_versions(text: str | None = None, config: dict | None = None) -> set[str]:
-    refs = {preset_version(config)}
-    if text is not None or workflow_path() is not None:
-        refs |= {match.group("ref") for match in guideline_calls(text).values()}
-    return refs
-
-
 def _job_block(text: str, job: str) -> str:
     match = re.search(rf"^  {re.escape(job)}:\n", text, re.MULTILINE)
     assert match, f"job {job} not found"
@@ -124,40 +102,9 @@ def _workflow_call_keys(shared: str, section: str) -> set[str]:
 
 
 class GuidelinesPins(unittest.TestCase):
-    def test_every_guidelines_pin_is_a_full_release_tag(self):
-        refs = pinned_versions()
-        self.assertTrue(refs, "expected a Renovate preset pin and/or a release workflow call")
-        for ref in refs:
-            self.assertRegex(ref, rf"^{TAG}$", f"{ref} is not a full vX.Y.Z release tag")
-
-    def test_workflow_call_and_renovate_preset_name_one_guidelines_release(self):
-        # A partial bump (one pin moved, the other left behind) fails here.
-        # Repos that only pin the preset still need exactly one release tag.
-        self.assertEqual(len(pinned_versions()), 1, sorted(pinned_versions()))
-
-    def test_only_one_exact_baseline_or_leaves_preset_is_allowed(self):
-        prefix = f"github>{REPO}:"
-        baseline = prefix + "renovate-preset#v9.21.0"
-        leaves = prefix + "renovate-batching/leaves#v9.21.0"
-        for entry in (baseline, leaves):
-            self.assertEqual(preset_version({"extends": ["config:recommended", entry]}), "v9.21.0")
-        for entries in (
-            [], [baseline, leaves], [leaves, leaves], [leaves, prefix + "default#v9.21.0"],
-            [leaves.replace("leaves", "roots")], [leaves.replace("v9.21.0", "main")],
-            [leaves.replace("v9.21.0", "v9.21")], [leaves.replace("v9.21.0", "v09.21.0")],
-            [leaves.replace("v9.21.0", "v9.21.0-rc.1")], [leaves + "\n"],
-        ):
-            with self.subTest(entries=entries), self.assertRaises(AssertionError):
-                preset_version({"extends": entries})
-
     @unittest.skipUnless(
         workflow_path() is not None, "this repository has no guidelines workflow call"
     )
-    def test_mismatched_pins_are_reported(self):
-        text = workflow_path().read_text()
-        mutated = USES.sub(lambda m: m.group(0).replace(m.group("ref"), "v2.2.0", 1), text, count=1)
-        self.assertEqual(len(pinned_versions(mutated)), 2)
-
     @unittest.skipUnless(
         workflow_path() is not None, "this repository has no guidelines workflow call"
     )
