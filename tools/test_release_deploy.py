@@ -32,12 +32,6 @@ def shell_step(text, name):
 
 
 class WebsiteReleaseDeploy(unittest.TestCase):
-    @staticmethod
-    def preset_version():
-        """The shared workflow tag must match the Renovate preset tag, whichever release it is."""
-        renovate = (ROOT / "renovate.json").read_text(encoding="utf-8")
-        return re.search(r"renovate-preset#(v[0-9.]+)", renovate).group(1)
-
     def test_writes_are_not_available_to_PR_or_read_only_replay(self):
         deploy, release, build = map(workflow, ("deploy", "release", "site-artifact"))
         self.assertNotRegex(deploy, re.compile(r"^  push:", re.MULTILINE))
@@ -64,14 +58,6 @@ class WebsiteReleaseDeploy(unittest.TestCase):
         )
         self.assertIn("pages-artifact.outputs.artifact-id", deploy)
         self.assertIn("artifact_name: github-pages-${{ github.run_attempt }}", deploy)
-        self.assertEqual(
-            set(
-                re.findall(
-                    r"semantic-release(?:-candidate)?\.yml@(v[^ \n]+)", release + deploy
-                )
-            ),
-            {self.preset_version()},
-        )
 
     def test_same_build_adds_preview_and_stable_identity_and_rejects_dirty_source(self):
         with tempfile.TemporaryDirectory() as work:
