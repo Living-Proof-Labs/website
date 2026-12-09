@@ -1,13 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""collaboration-guidelines bumps move every consumer pin together and keep the release interface.
+"""Verify exact release-action pins and the reusable workflow interface.
 
-Proposed by Vera in the capability-verifier#72 review (guidelines bump checklist items 2, 3 and 6),
-adapted for this repository. Offline: the shared release interface is recorded here and checked
-against the workflow call when this repo has one. When a guidelines release changes
-`semantic-release.yml` inputs or outputs, update SHARED_RELEASE_* in the same PR, after reading
-the diff. LIVINGPROOF_NETWORK=1 also compares them with the pinned tag.
-
-Run with: python3 tools/test_guidelines_pins.py
+LIVINGPROOF_NETWORK=1 also checks the declared interface at each pinned release.
 """
 
 from __future__ import annotations
@@ -18,7 +12,7 @@ import unittest
 import urllib.request
 from pathlib import Path
 
-REPO = "Living-Proof-Labs/collaboration-guidelines"
+REPO = "Living-Proof-Labs/release-action"
 TAG = r"v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)"
 USES = re.compile(
     rf"^\s+uses:\s*{re.escape(REPO)}/\.github/workflows/"
@@ -49,24 +43,16 @@ def _root() -> Path:
 ROOT = _root()
 
 
-def workflow_path() -> Path | None:
-    for name in (".github/workflows/verify.yml", ".github/workflows/release.yml"):
-        path = ROOT / name
-        if path.is_file() and USES.search(path.read_text()):
-            return path
-    return None
+def workflow_paths() -> tuple[Path, ...]:
+    workflows = ROOT / ".github" / "workflows"
+    return (workflows / "release.yml", workflows / "deploy.yml")
 
 
-def guideline_calls(text: str | None = None) -> dict[str, re.Match[str]]:
-    path = workflow_path()
-    if text is None:
-        if path is None:
-            return {}
-        text = path.read_text()
+def release_calls(text: str) -> dict[str, re.Match[str]]:
     calls: dict[str, re.Match[str]] = {}
     for match in USES.finditer(text):
         headers = re.findall(r"^  ([A-Za-z0-9_-]+):\s*$", text[: match.start()], re.MULTILINE)
-        assert headers, "expected a job name above the guidelines workflow call"
+        assert headers, "expected a job name above the release workflow call"
         calls[headers[-1]] = match
     return calls
 
@@ -101,49 +87,37 @@ def _workflow_call_keys(shared: str, section: str) -> set[str]:
     return set(re.findall(r"^      ([A-Za-z0-9_-]+):", found.group(1), re.MULTILINE))
 
 
-class GuidelinesPins(unittest.TestCase):
-    @unittest.skipUnless(
-        workflow_path() is not None, "this repository has no guidelines workflow call"
-    )
-    @unittest.skipUnless(
-        workflow_path() is not None, "this repository has no guidelines workflow call"
-    )
-    def test_release_call_uses_only_the_shared_interface(self):
-        path = workflow_path()
-        text = path.read_text()
-        calls = guideline_calls(text)
-        self.assertTrue(calls, "expected a job that uses the shared semantic-release workflow")
-        for name, match in calls.items():
-            inputs, outputs, permission = INTERFACES[match.group("file")]
-            block = _job_block(text, name)
-            self.assertLessEqual(set(_mapping(block, "with")), inputs)
-            self.assertEqual(_mapping(block, "permissions").get("contents"), permission)
-            used = set(re.findall(rf"needs\.{re.escape(name)}\.outputs\.([\w-]+)", text))
-            self.assertLessEqual(used, outputs, sorted(used - outputs))
+class ReleasePins(unittest.TestCase):
+    def test_release_calls_use_exact_pins_and_only_the_shared_interface(self):
+        expected = {"release.yml": {"version", "release"}, "deploy.yml": {"version"}}
+        for path in workflow_paths():
+            text = path.read_text()
+            calls = release_calls(text)
+            self.assertEqual(set(calls), expected[path.name])
+            for name, match in calls.items():
+                with self.subTest(workflow=path.name, job=name):
+                    self.assertRegex(match.group("ref"), rf"^{TAG}$")
+                    inputs, outputs, permission = INTERFACES[match.group("file")]
+                    block = _job_block(text, name)
+                    self.assertLessEqual(set(_mapping(block, "with")), inputs)
+                    self.assertEqual(_mapping(block, "permissions").get("contents"), permission)
+                    used = set(re.findall(rf"needs\.{re.escape(name)}\.outputs\.([\w-]+)", text))
+                    self.assertLessEqual(used, outputs, sorted(used - outputs))
 
-    @unittest.skipUnless(
-        workflow_path() is not None, "this repository has no guidelines workflow call"
-    )
     def test_an_unknown_release_output_is_reported(self):
-        text = workflow_path().read_text()
-        mutated = (
-            text + "\n# needs.release.outputs.tag\n"
-            if "needs.release.outputs" in text
-            else text.replace(
-                "permissions:", "needs.release.outputs.tag: placeholder\n  permissions:", 1
-            )
-        )
-        found = set(re.findall(r"needs\.release\.outputs\.([\w-]+)", mutated))
-        self.assertIn("tag", found)
+        text = (ROOT / ".github/workflows/release.yml").read_text()
+        found = set(re.findall(r"needs\.release\.outputs\.([\w-]+)", text + "\n# needs.release.outputs.tag\n"))
         self.assertGreaterEqual(found - SHARED_RELEASE_OUTPUTS, {"tag"})
 
     @unittest.skipUnless(bool(os.environ.get("LIVINGPROOF_NETWORK")), "set LIVINGPROOF_NETWORK=1")
-    @unittest.skipUnless(
-        workflow_path() is not None, "this repository has no guidelines workflow call"
-    )
     def test_recorded_interface_matches_the_pinned_shared_workflow(self):
-        for match in guideline_calls().values():
-            file, ref = match.group("file", "ref")
+        pins = {
+            match.group("file", "ref")
+            for path in workflow_paths()
+            for match in release_calls(path.read_text()).values()
+        }
+        self.assertEqual({file for file, _ in pins}, set(INTERFACES))
+        for file, ref in sorted(pins):
             inputs, outputs, _ = INTERFACES[file]
             url = f"https://raw.githubusercontent.com/{REPO}/{ref}/.github/workflows/{file}"
             with urllib.request.urlopen(url, timeout=30) as response:
