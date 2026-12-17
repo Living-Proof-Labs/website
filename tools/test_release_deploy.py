@@ -58,6 +58,11 @@ class WebsiteReleaseDeploy(unittest.TestCase):
         )
         self.assertIn("pages-artifact.outputs.artifact-id", deploy)
         self.assertIn("artifact_name: github-pages-${{ github.run_attempt }}", deploy)
+        self.assertIn(
+            "Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@",
+            deploy,
+        )
+        self.assertNotRegex(deploy, re.compile(r"uses:\s+actions/deploy-pages@"))
 
     def test_same_build_adds_preview_and_stable_identity_and_rejects_dirty_source(self):
         with tempfile.TemporaryDirectory() as work:
