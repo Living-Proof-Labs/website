@@ -143,18 +143,19 @@ class WebsiteReleaseDeploy(unittest.TestCase):
         script = shell_step(
             workflow("deploy"), "Require matching ID and name readback of the exact tar"
         )
+        self.assertNotIn('"$ID_READBACK/$EXPECTED_NAME"', script)
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
             name = "github-pages-2"
-            a = root / "id" / name
+            a = root / "id"
             b = root / "name"
-            a.mkdir(parents=True)
+            a.mkdir()
             b.mkdir()
             for folder in (a, b):
                 (folder / "artifact.tar").write_bytes(b"sealed")
             env = {
                 **os.environ,
-                "ID_READBACK": str(a.parent),
+                "ID_READBACK": str(a),
                 "NAME_READBACK": str(b),
                 "EXPECTED_NAME": name,
                 "EXPECTED_TAR": hashlib.sha256(b"sealed").hexdigest(),
@@ -166,6 +167,17 @@ class WebsiteReleaseDeploy(unittest.TestCase):
                 0,
             )
             (b / "artifact.tar").write_bytes(b"wrong")
+            self.assertNotEqual(
+                subprocess.run(
+                    ["bash", "-c", script], env=env, capture_output=True
+                ).returncode,
+                0,
+            )
+            (b / "artifact.tar").write_bytes(b"sealed")
+            (a / "artifact.tar").unlink()
+            nested = a / name
+            nested.mkdir()
+            (nested / "artifact.tar").write_bytes(b"sealed")
             self.assertNotEqual(
                 subprocess.run(
                     ["bash", "-c", script], env=env, capture_output=True
