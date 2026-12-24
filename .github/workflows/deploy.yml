@@ -182,6 +182,6 @@ jobs:
           test "$current" = "$SOURCE"
       - name: Deploy the verified website
         id: deployment
-        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@d2f3e6b049be39ad72f373f4e5f4d05bea2d346d # v2.9.0
+        uses: Living-Proof-Labs/living-proof-labs.github.io/.github/actions/deploy-pages@620c1faac6c38ee08ad65fff4b3832ff018614df # v2.9.1
         with:
           artifact_name: github-pages-${{ github.run_attempt }}
